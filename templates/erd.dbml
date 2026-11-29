@@ -1,0 +1,91 @@
+// ============================================================================
+// erd.dbml — Starter ERD untuk dbdiagram.io (DBML)
+// File: templates/erd.dbml
+//
+// Cara import ke dbdiagram.io:
+//   1. Buka https://dbdiagram.io, buat diagram baru (gratis, tanpa sign-up
+//      untuk sketsa; tier gratis 10 diagram).
+//   2. Paste seluruh isi file ini ke editor DBML di sisi kiri.
+//   3. Diagram tampil otomatis di sisi kanan; export ke SQL via menu
+//      Export (PostgreSQL / MySQL) bila perlu.
+//   4. Simpan file .dbml ini di git di samping migrasi — ERD adalah kode.
+// ============================================================================
+
+Table users {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  email varchar [not null]
+  password_hash text [not null]
+  full_name text [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz [note: 'NULL = masih hidup (soft delete)']
+
+  Note: 'Partial unique index (di luar DBML, tulis di migrasi): CREATE UNIQUE INDEX uq_users_email_live ON users (lower(email)) WHERE deleted_at IS NULL;'
+}
+
+Table categories {
+  id bigint [pk, increment]
+  name text [not null]
+  slug text [unique, not null]
+  parent_id bigint [note: 'NULL = kategori root (self-referencing)']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table products {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  name text [not null]
+  slug text [unique, not null]
+  description text
+  price numeric(19,4) [not null, note: 'CHECK (price > 0)']
+  stock int [not null, default: 0, note: 'CHECK (stock >= 0)']
+  attributes jsonb [note: 'PostgreSQL: JSONB; MySQL: JSON']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table orders {
+  id bigint [pk, increment]
+  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  user_id bigint [not null]
+  status text [not null, default: 'pending', note: "CHECK status IN ('pending','paid','shipped','delivered','cancelled')"]
+  total numeric(19,4) [not null, default: 0, note: 'Total saat checkout; CHECK (total >= 0)']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table order_items {
+  order_id bigint [not null]
+  product_id bigint [not null]
+  quantity int [not null, note: 'CHECK (quantity > 0)']
+  unit_price numeric(19,4) [not null, note: 'Harga satuan saat pembelian; CHECK (unit_price >= 0)']
+
+  indexes {
+    (order_id, product_id) [pk]
+  }
+}
+
+Table product_categories {
+  product_id bigint [not null]
+  category_id bigint [not null]
+  is_primary boolean [not null, default: false]
+  sort_order int [not null, default: 0]
+
+  indexes {
+    (product_id, category_id) [pk]
+  }
+}
+
+// Relasi (Crow's Foot: > = many, - = one)
+Ref: categories.parent_id > categories.id
+Ref: orders.user_id > users.id
+Ref: order_items.order_id > orders.id
+Ref: order_items.product_id > products.id
+Ref: product_categories.product_id > products.id
+Ref: product_categories.category_id > categories.id

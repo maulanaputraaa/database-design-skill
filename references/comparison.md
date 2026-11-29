@@ -1,0 +1,25 @@
+# MySQL vs PostgreSQL — Tabel Perbandingan
+
+Versi acuan (Nov 2026): MySQL 8.4 LTS / 9.7 LTS vs PostgreSQL 17–19.
+
+| Dimensi | MySQL 8.4 LTS / 9.7 LTS | PostgreSQL 17–19 |
+|---|---|---|
+| **Steward / lisensi** | Oracle (sejak akuisisi Sun 2010); dual-licensed GPLv2 Community + komersial | PostgreSQL Global Development Group (komunitas terdistribusi, tanpa satu vendor); PostgreSQL Licence — permisif, mirip BSD |
+| **Versi saat ini (Nov 2026)** | 8.4 LTS (Premier sampai Apr 2029, Extended sampai Apr 2032); 9.7 LTS (Apr 2026, Premier sampai Apr 2034); 8.0 EOL Apr 2026 | 19 terbaru (19 Nov 2026); didukung 15–19; 14 EOL 12 Nov 2026; satu major/tahun, dukungan 5 tahun, semua fix gratis |
+| **Ketatatan SQL** | Cast implisit yang liberal (`'abc'` ke INT → `0` + warning, atau error hanya di strict mode); `STRICT_TRANS_TABLES` default di 8.4 memperbaiki sebagian besar cerita truncasi lama | Ketat — melempar error pada cast yang buruk; integritas data lebih aman |
+| **Transaksi / DDL** | Isolation default **REPEATABLE READ** (next-key lock, mencegah sebagian besar phantom); DDL menyebabkan implicit commit — tidak transaksional; atomic DDL 8.4 per satu statement | Default **READ COMMITTED**; REPEATABLE READ + SERIALIZABLE via MVCC/SSI; **sebagian besar DDL bisa di-rollback dalam transaksi** — migrasi bisa atomik |
+| **Tipe data** | `AUTO_INCREMENT`, `TINYINT(1)` bool, `VARCHAR(n)`/`TEXT` (≤64 KiB), `DATETIME`/`TIMESTAMP` (batas 2038), `JSON`, `ENUM/SET`, tipe spatial bawaan, `VECTOR` | `GENERATED … AS IDENTITY`/`SERIAL`, `BOOLEAN` native, `TEXT` tak terbatas, `TIMESTAMPTZ`, `JSON`/`JSONB`, `UUID`, array, range, enum, domain, custom type |
+| **JSON** | `JSON` (biner, divalidasi); index via generated column / functional / multi-valued index; `JSON_TABLE`/`JSON_VALUE`, `->`/`->>` | `JSONB` (biner, terurai) + **index GIN**, containment `@> ? ?& ?\|`, `jsonb_path_query`; dokumen merekomendasikan JSONB untuk sebagian besar aplikasi — **PostgreSQL unggul** |
+| **Tipe index** | B-tree, hash (MEMORY), FULLTEXT, spatial (R-tree); covering via InnoDB; functional index (terbatas); **tanpa partial index** | B-tree, hash, **GIN, GiST, BRIN, SP-GiST**; partial (`WHERE …`), expression, covering (`INCLUDE`) — **PostgreSQL unggul** |
+| **Full-text search** | `FULLTEXT` + `MATCH … AGAINST` (natural / boolean mode); sederhana; token minimal 3 karakter, stopword, tanpa stemming, aturan 50% (natural mode) | `tsvector`/`tsquery` + GIN, stemming, ranking (`ts_rank`), language config, `setweight`, phrase/prefix search — **PostgreSQL unggul** |
+| **GIS** | Tipe spatial native + fungsi `ST_*`; cukup untuk point-in-polygon sederhana | **Ekstensi PostGIS — standar industri** (geometry, geography, raster, topology); semua tool GIS open besar memakainya — **PostgreSQL unggul jauh** |
+| **Ekstensi** | Plugin / pluggable storage engine; tanpa framework ekstensi umum | Kaya: PostGIS, pgvector (AI embedding), pg_trgm, TimescaleDB, Citus, `uuid-ossp` — **superpower PostgreSQL** |
+| **SQL lanjutan** | Tanpa full outer join; tanpa materialised view; CTE/window function ada | Full outer join, materialised view, CTE, window function, `RETURNING`, upsert (`ON CONFLICT`), exclusion constraint, row-level security |
+| **Replikasi / HA** | Bawaan: replikasi async/semisync, Group Replication, **InnoDB Cluster** (automatic failover yang didokumentasikan vendor) | Streaming physical + logical replication; HA via Patroni / repmgr / cloud managed (tanpa satu auto-failover bawaan) |
+| **Performa (konsensus)** | Cepat untuk workload read-heavy PK yang sederhana dan bisa diprediksi; topologi replikasi sederhana | Lebih baik untuk join kompleks, agregasi, window function, parallel query; tidak ada benchmark netral yang tertaut yang membuktikan pemenang umum — uji query sendiri |
+| **Popularitas (2025)** | Stack Overflow Survey 2025: 40,5% semua / 39,6% profesional; DB-Engines masih menempatkan MySQL lebih tinggi secara keseluruhan | 55,6% semua / 58,2% profesional; DB paling dikagumi/diinginkan sejak 2023; momentum untuk proyek baru |
+| **Use case khas** | WordPress, LAMP/CMS, legacy PHP, aplikasi web read-heavy sederhana, sharding Vitess/PlanetScale | Greenfield SaaS, analitik/reporting, SaaS multi-tenant, GIS, API JSON-heavy, AI/vector, finance (integritas ketat) |
+
+Sumber: https://pg.edu.rich/en/docs/reference/postgresql-vs-mysql · https://olake.io/compare/postgres-vs-mysql/ · https://estuary.dev/blog/postgresql-vs-mysql-differences-use-cases/ · https://www.dbpro.app/blog/postgresql-vs-mysql · https://postgresvsmysql.com/feature-parity-2026/ (PG 18 vs MySQL 8.4, diverifikasi terhadap postgresql.org/docs/18 dan dev.mysql.com/doc, Juni 2026) · https://codewithsql.com/compare/mysql-vs-postgresql (diverifikasi Okt 2026, MySQL 9.7 LTS / PG 18.6) · https://panelica.com/index.php/blog/mysql-or-postgresql-workload-decision-guide-2026 · https://tutorials.dodatech.com/comparisons/postgresql-vs-mysql/
+
+**Aturan pilih (lihat `planning-checklist.md` §2):** greenfield → PostgreSQL. MySQL bila stack/hosting/tim sudah MySQL, atau produknya memang menuntut MySQL. Bila keduanya bisa, pilih yang bisa dioperasikan tim.

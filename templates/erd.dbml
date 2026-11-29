@@ -1,42 +1,42 @@
 // ============================================================================
-// erd.dbml — Starter ERD untuk dbdiagram.io (DBML)
+// erd.dbml — Starter ERD for dbdiagram.io (DBML)
 // File: templates/erd.dbml
 //
-// Cara import ke dbdiagram.io:
-//   1. Buka https://dbdiagram.io, buat diagram baru (gratis, tanpa sign-up
-//      untuk sketsa; tier gratis 10 diagram).
-//   2. Paste seluruh isi file ini ke editor DBML di sisi kiri.
-//   3. Diagram tampil otomatis di sisi kanan; export ke SQL via menu
-//      Export (PostgreSQL / MySQL) bila perlu.
-//   4. Simpan file .dbml ini di git di samping migrasi — ERD adalah kode.
+// How to import into dbdiagram.io:
+//   1. Open https://dbdiagram.io, create a new diagram (free, no sign-up
+//      needed for a sketch; free tier allows 10 diagrams).
+//   2. Paste the entire contents of this file into the DBML editor on the left.
+//   3. The diagram appears automatically on the right; export to SQL via the
+//      Export menu (PostgreSQL / MySQL) if needed.
+//   4. Keep this .dbml file in git next to the migrations — the ERD is code.
 // ============================================================================
 
 Table users {
   id bigint [pk, increment]
-  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  public_id uuid [unique, not null, note: 'UUIDv7, filled by the application']
   email varchar [not null]
   password_hash text [not null]
   full_name text [not null]
   is_active boolean [not null, default: true]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
-  deleted_at timestamptz [note: 'NULL = masih hidup (soft delete)']
+  deleted_at timestamptz [note: 'NULL = still active (soft delete)']
 
-  Note: 'Partial unique index (di luar DBML, tulis di migrasi): CREATE UNIQUE INDEX uq_users_email_live ON users (lower(email)) WHERE deleted_at IS NULL;'
+  Note: 'Partial unique index (outside DBML, write it in the migration): CREATE UNIQUE INDEX uq_users_email_live ON users (lower(email)) WHERE deleted_at IS NULL;'
 }
 
 Table categories {
   id bigint [pk, increment]
   name text [not null]
   slug text [unique, not null]
-  parent_id bigint [note: 'NULL = kategori root (self-referencing)']
+  parent_id bigint [note: 'NULL = root category (self-referencing)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }
 
 Table products {
   id bigint [pk, increment]
-  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  public_id uuid [unique, not null, note: 'UUIDv7, filled by the application']
   name text [not null]
   slug text [unique, not null]
   description text
@@ -51,10 +51,10 @@ Table products {
 
 Table orders {
   id bigint [pk, increment]
-  public_id uuid [unique, not null, note: 'UUIDv7, diisi aplikasi']
+  public_id uuid [unique, not null, note: 'UUIDv7, filled by the application']
   user_id bigint [not null]
   status text [not null, default: 'pending', note: "CHECK status IN ('pending','paid','shipped','delivered','cancelled')"]
-  total numeric(19,4) [not null, default: 0, note: 'Total saat checkout; CHECK (total >= 0)']
+  total numeric(19,4) [not null, default: 0, note: 'Total at checkout; CHECK (total >= 0)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
   deleted_at timestamptz
@@ -64,7 +64,7 @@ Table order_items {
   order_id bigint [not null]
   product_id bigint [not null]
   quantity int [not null, note: 'CHECK (quantity > 0)']
-  unit_price numeric(19,4) [not null, note: 'Harga satuan saat pembelian; CHECK (unit_price >= 0)']
+  unit_price numeric(19,4) [not null, note: 'Unit price at purchase; CHECK (unit_price >= 0)']
 
   indexes {
     (order_id, product_id) [pk]
@@ -82,7 +82,7 @@ Table product_categories {
   }
 }
 
-// Relasi (Crow's Foot: > = many, - = one)
+// Relations (Crow's Foot: > = many, - = one)
 Ref: categories.parent_id > categories.id
 Ref: orders.user_id > users.id
 Ref: order_items.order_id > orders.id

@@ -1,75 +1,75 @@
 ---
 name: database-design
-description: Merancang database MySQL dan PostgreSQL dari nol: proses perencanaan, ERD, normalisasi 3NF, tipe data, primary key, indexing, relasi, anti-pattern performa, transaksi & migrasi, keamanan & backup. Dipakai saat user meminta desain database baru, review skema, memilih MySQL vs PostgreSQL, atau memperbaiki query lambat.
+description: Design MySQL and PostgreSQL databases from scratch: planning process, ERD, 3NF normalization, data types, primary key, indexing, relationships, performance anti-patterns, transactions & migrations, security & backup. Use when the user asks for a new database design, a schema review, choosing MySQL vs PostgreSQL, or fixing slow queries.
 ---
 
 # database-design
 
 ## Overview
 
-Skill ini memandu perancangan database relasional dari nol sampai siap migrasi: kumpulkan kebutuhan → petakan entitas dan relasi → gambar ERD → normalisasi 3NF → tulis skema (tipe data, PK, FK, constraint, index) → uji dengan query nyata → kirim lewat migrasi berversi. Berlaku untuk MySQL 8.4 LTS / 9.7 LTS dan PostgreSQL 17–19. MySQL 8.0 sudah end-of-life (Apr 2026); jangan pakai untuk proyek baru.
+This skill guides relational database design from scratch to migration-ready: gather requirements → map entities and relationships → draw the ERD → normalize to 3NF → write the schema (data types, PK, FK, constraints, indexes) → test with real queries → ship via versioned migrations. Applies to MySQL 8.4 LTS / 9.7 LTS and PostgreSQL 17–19. MySQL 8.0 is end-of-life (Apr 2026); do not use it for new projects.
 
 ## When to Use
 
-- User meminta desain database baru (aplikasi, toko online, SaaS, dsb).
-- User meminta review atau perbaikan skema yang sudah ada.
-- User bingung memilih MySQL vs PostgreSQL.
-- User mengeluh query lambat, deadlock, atau migrasi berantakan.
-- User meminta contoh skema, ERD, atau template migrasi.
+- The user asks for a new database design (application, online store, SaaS, etc.).
+- The user asks for a review or fix of an existing schema.
+- The user is unsure whether to choose MySQL or PostgreSQL.
+- The user complains about slow queries, deadlocks, or messy migrations.
+- The user asks for example schemas, ERDs, or migration templates.
 
-## Workflow — 9 langkah
+## Workflow — 9 steps
 
-1. **Kumpulkan kebutuhan bisnis** — wawancara pengguna akhir, petakan workflow harian, tulis apa yang harus disimpan, dilakukan, dan diambil.
-2. **Pahami roadmap** — rancang untuk 1–2 langkah berikutnya yang sudah diketahui, bukan semua hipotesis.
-3. **Identifikasi entitas & atribut** — kata benda yang butuh disimpan dan punya identitas unik. Tiap entitas wajib punya PK. Tambah kolom audit sejak awal (`created_at`, `updated_at`, `deleted_at` bila soft delete).
-4. **Petakan relasi & kardinalitas** — 1:1, 1:N, N:N; tentukan arah FK dan `ON DELETE` secara eksplisit untuk setiap FK.
-5. **Gambar ERD logis** — konseptual → logis → fisik. Notasi Crow's Foot. Versikan ERD seperti kode.
-6. **Validasi terhadap kebutuhan** — telusuri tiap user story/query lewat model. Kalau tidak bisa dijawab tanpa join yang patologis, remodel — jangan tambal di SQL.
-7. **Normalisasi ke 3NF, lalu tulis skema** — DDL hanya setelah ERD tervalidasi.
-8. **Uji dengan query nyata** — seed data realistis, jalankan hot query, `EXPLAIN ANALYZE`, perbaiki model/index sebelum rilis.
-9. **DDL lewat migrasi berversi** — file migrasi di git, diterapkan berurutan, dicatat di history table.
+1. **Gather business requirements** — interview end users, map daily workflows, write down what must be stored, done, and retrieved.
+2. **Understand the roadmap** — design for the next 1–2 known steps, not every hypothesis.
+3. **Identify entities & attributes** — nouns that need storing and have a unique identity. Every entity must have a PK. Add audit columns from the start (`created_at`, `updated_at`, `deleted_at` if soft delete).
+4. **Map relationships & cardinality** — 1:1, 1:N, N:N; set the FK direction and `ON DELETE` explicitly for every FK.
+5. **Draw the logical ERD** — conceptual → logical → physical. Crow's Foot notation. Version the ERD like code.
+6. **Validate against requirements** — trace each user story/query through the model. If it cannot be answered without a pathological join, remodel — do not patch it in SQL.
+7. **Normalize to 3NF, then write the schema** — DDL only after the ERD is validated.
+8. **Test with real queries** — seed realistic data, run hot queries, `EXPLAIN ANALYZE`, fix the model/index before release.
+9. **DDL via versioned migrations** — migration files in git, applied in order, recorded in a history table.
 
-Detail tiap langkah: `references/planning-checklist.md`.
+Details for each step: `references/planning-checklist.md`.
 
-## Aturan default (decision rules)
+## Default rules (decision rules)
 
-- **Greenfield → PostgreSQL.** Pilih MySQL bila stack/hosting/tim sudah MySQL, atau produknya memang menuntut MySQL (WordPress/LAMP, Vitess/PlanetScale). Lihat `references/comparison.md`.
-- **Target normalisasi: 3NF.** Denormalisasi hanya untuk bottleneck read yang terukur, dengan mekanisme sinkronisasi yang bernama. Urutan perbaikan sebelum denormalisasi: baca execution plan → tambah index (termasuk covering) → perbaiki query → update statistik → cache → materialised view. Lihat `references/normalization.md`.
-- **PK internal: `BIGINT GENERATED ALWAYS AS IDENTITY` (PG) / `BIGINT AUTO_INCREMENT` (MySQL).** PK publik/terdistribusi: UUIDv7/ULID. Jangan pakai UUIDv4 acak sebagai clustered PK di beban tulis besar. Jangan pakai natural key (email, SKU) sebagai PK — pakai surrogate PK + `UNIQUE` pada natural key. Lihat `references/datatypes-mysql-vs-pg.md`.
-- **Timestamp default: `TIMESTAMPTZ` (PG) / `TIMESTAMP` + disiplin UTC (MySQL).** Uang: `NUMERIC(19,4)` / `DECIMAL(19,4)` atau integer cents. JSON: PG `JSONB`, MySQL `JSON`.
-- **Tulis `ON DELETE` secara eksplisit di setiap FK.** Default paling aman `NO ACTION`/`RESTRICT`; `CASCADE` hanya untuk anak yang dimiliki penuh (mis. `order_items`). Tipe FK harus sama persis dengan PK yang dirujuk. PG tidak meng-index FK otomatis — index semua kolom FK. Lihat `references/datatypes-mysql-vs-pg.md`.
-- **Naming: lowercase `snake_case` di mana-mana.** Tabel kata benda singular atau plural — pilih satu, jangan campur. PK `id`, FK `<tabel>_id`. Hindari reserved word (`user` → `app_user`, `order` → `sales_order`). Maksimal 63 karakter (batas PG).
-- **Index: B-tree adalah default.** Composite ikut aturan leftmost-prefix; kolom equality dulu, range/sort terakhir. Partial index dan expression index adalah keunggulan PG; MySQL tidak punya partial index. Jangan index tabel kecil, kolom low-cardinality sendirian, atau kolom yang tidak pernah difilter/join/sort. Baca `EXPLAIN ANALYZE` dari bawah; `Seq Scan` di tabel besar adalah red flag. Lihat `references/indexing.md`.
-- **N:N selalu lewat junction table sebagai entitas nyata** (composite PK `(a_id, b_id)` + dua FK + index pada FK kedua), karena bisnis pasti minta kolom tambahan di relasi itu. **Hindari relasi polimorfik** (`commentable_type` + `commentable_id`); pakai tabel terpisah per parent atau exclusive arc. Lihat `references/relationships.md`.
-- **Soft delete** (`deleted_at`) bila restore/audit penting; pakai partial unique index supaya baris terhapus tidak memblokir pemakaian ulang email. **Hard delete** bila data adalah liabilitas (privasi) atau storage penting. Lihat `references/relationships.md`.
-- **Urutan optimasi performa:** perbaiki query → index → `EXPLAIN (ANALYZE, BUFFERS)` → cache (cache-aside, TTL + jitter, delete-on-write) → read replica → partisi → sharding terakhir. Jangan cache sebagai pengganti index yang hilang. Lihat `references/anti-patterns.md`.
-- **Transaksi:** default isolation PG `READ COMMITTED`, MySQL/InnoDB `REPEATABLE READ`. Lost update diatasi dengan atomic `UPDATE … SET count = count + 1`, `SELECT … FOR UPDATE`, atau kolom `version` optimistis. Deadlock: retry seluruh transaksi dengan backoff; jangan `WITH (NOLOCK)`. Lihat `references/transactions.md`.
-- **Migrasi berversi, jangan DDL manual di produksi.** Jangan edit migrasi yang sudah teraplikasi — perbaiki ke depan dengan migrasi baru. Perubahan backward-compatible dulu (tambah kolom nullable → backfill → tambah NOT NULL/constraint). Lihat `references/transactions.md`.
-- **Keamanan:** jangan pernah pakai `root`/`postgres` untuk aplikasi. Satu user per service, least-privilege, peran terpisah (aplikasi DML, migrasi DDL khusus CI, reporting read-only). Prepared statement di semua query. DB jangan terekspos ke internet publik; wajib TLS. Lihat `references/security-backup.md`.
-- **Backup yang belum pernah di-restore hanyalah harapan.** Dump logis + PITR (WAL/binlog). Tentukan RPO/RTO per sistem. Lihat `references/security-backup.md`.
+- **Greenfield → PostgreSQL.** Choose MySQL if the stack/hosting/team is already MySQL, or the product genuinely requires MySQL (WordPress/LAMP, Vitess/PlanetScale). See `references/comparison.md`.
+- **Normalization target: 3NF.** Denormalize only for a measured read bottleneck, with a named synchronization mechanism. Fix order before denormalizing: read the execution plan → add an index (including covering) → fix the query → update statistics → cache → materialised view. See `references/normalization.md`.
+- **Internal PK: `BIGINT GENERATED ALWAYS AS IDENTITY` (PG) / `BIGINT AUTO_INCREMENT` (MySQL).** Public/distributed PK: UUIDv7/ULID. Do not use random UUIDv4 as a clustered PK under heavy write load. Do not use a natural key (email, SKU) as PK — use a surrogate PK + `UNIQUE` on the natural key. See `references/datatypes-mysql-vs-pg.md`.
+- **Default timestamp: `TIMESTAMPTZ` (PG) / `TIMESTAMP` + UTC discipline (MySQL).** Money: `NUMERIC(19,4)` / `DECIMAL(19,4)` or integer cents. JSON: PG `JSONB`, MySQL `JSON`.
+- **Write `ON DELETE` explicitly on every FK.** Safest default is `NO ACTION`/`RESTRICT`; `CASCADE` only for fully owned children (e.g. `order_items`). The FK type must match the referenced PK exactly. PG does not index FKs automatically — index every FK column. See `references/datatypes-mysql-vs-pg.md`.
+- **Naming: lowercase `snake_case` everywhere.** Tables are singular or plural nouns — pick one, do not mix. PK `id`, FK `<table>_id`. Avoid reserved words (`user` → `app_user`, `order` → `sales_order`). Maximum 63 characters (the PG limit).
+- **Index: B-tree is the default.** Composite indexes follow the leftmost-prefix rule; equality columns first, range/sort last. Partial indexes and expression indexes are PG strengths; MySQL has no partial index. Do not index small tables, a low-cardinality column on its own, or columns never used in a filter/join/sort. Read `EXPLAIN ANALYZE` from the bottom; a `Seq Scan` on a large table is a red flag. See `references/indexing.md`.
+- **N:N always goes through a junction table as a real entity** (composite PK `(a_id, b_id)` + two FKs + an index on the second FK), because the business will eventually ask for extra columns on that relationship. **Avoid polymorphic relationships** (`commentable_type` + `commentable_id`); use a separate table per parent or an exclusive arc. See `references/relationships.md`.
+- **Soft delete** (`deleted_at`) when restore/audit matters; use a partial unique index so deleted rows do not block reuse of an email. **Hard delete** when the data is a liability (privacy) or storage matters. See `references/relationships.md`.
+- **Performance optimization order:** fix the query → index → `EXPLAIN (ANALYZE, BUFFERS)` → cache (cache-aside, TTL + jitter, delete-on-write) → read replica → partition → sharding last. Do not cache as a substitute for a missing index. See `references/anti-patterns.md`.
+- **Transactions:** default isolation PG `READ COMMITTED`, MySQL/InnoDB `REPEATABLE READ`. Lost updates are fixed with an atomic `UPDATE … SET count = count + 1`, `SELECT … FOR UPDATE`, or an optimistic `version` column. Deadlock: retry the whole transaction with backoff; do not use `WITH (NOLOCK)`. See `references/transactions.md`.
+- **Versioned migrations, never manual DDL in production.** Do not edit a migration that has already been applied — fix forward with a new migration. Backward-compatible changes first (add nullable column → backfill → add NOT NULL/constraint). See `references/transactions.md`.
+- **Security:** never use `root`/`postgres` for the application. One user per service, least-privilege, separate roles (application DML, migration DDL for CI only, read-only reporting). Prepared statements in every query. The DB must not be exposed to the public internet; TLS is mandatory. See `references/security-backup.md`.
+- **A backup that has never been restored is only a hope.** Logical dumps + PITR (WAL/binlog). Set RPO/RTO per system. See `references/security-backup.md`.
 
-## Peta file
+## File map
 
-Baca file detail sesuai topik — jangan ulangi isinya di sini.
+Read the detail file for the topic — do not repeat its contents here.
 
-| Topik | File |
+| Topic | File |
 |---|---|
-| Perencanaan, pilih engine, tools ERD, checklist validasi | `references/planning-checklist.md` |
-| Normalisasi 1NF/2NF/3NF/BCNF + denormalisasi | `references/normalization.md` |
-| Tipe data, PK, FK, constraint, naming | `references/datatypes-mysql-vs-pg.md` |
-| Index dan cara baca EXPLAIN | `references/indexing.md` |
-| Relasi, junction table, polymorphic, soft delete | `references/relationships.md` |
-| Anti-pattern query, pooling, partisi, replika, cache | `references/anti-patterns.md` |
-| ACID, isolation level, deadlock, migrasi | `references/transactions.md` |
-| Least privilege, SQL injection, backup, enkripsi | `references/security-backup.md` |
-| Perbandingan MySQL vs PostgreSQL | `references/comparison.md` |
-| Dokumentasi resmi, tutorial, YouTube | `references/resources.md` |
-| Contoh skema toko online PostgreSQL | `examples/ecommerce-postgresql.sql` |
-| Contoh skema toko online MySQL 8.4 | `examples/ecommerce-mysql.sql` |
-| Contoh skema SaaS multi-tenant + RLS | `examples/saas-multitenant-postgresql.sql` |
-| Template migrasi V1 (Flyway-style) | `templates/migration-v1__init.sql` |
-| Starter ERD (DBML, dbdiagram.io) | `templates/erd.dbml` |
+| Planning, engine choice, ERD tools, validation checklist | `references/planning-checklist.md` |
+| Normalization 1NF/2NF/3NF/BCNF + denormalization | `references/normalization.md` |
+| Data types, PK, FK, constraint, naming | `references/datatypes-mysql-vs-pg.md` |
+| Indexes and how to read EXPLAIN | `references/indexing.md` |
+| Relationships, junction tables, polymorphic, soft delete | `references/relationships.md` |
+| Query anti-patterns, pooling, partitioning, replicas, cache | `references/anti-patterns.md` |
+| ACID, isolation level, deadlock, migrations | `references/transactions.md` |
+| Least privilege, SQL injection, backup, encryption | `references/security-backup.md` |
+| MySQL vs PostgreSQL comparison | `references/comparison.md` |
+| Official documentation, tutorials, YouTube | `references/resources.md` |
+| Example online store schema, PostgreSQL | `examples/ecommerce-postgresql.sql` |
+| Example online store schema, MySQL 8.4 | `examples/ecommerce-mysql.sql` |
+| Example SaaS multi-tenant schema + RLS | `examples/saas-multitenant-postgresql.sql` |
+| V1 migration template (Flyway-style) | `templates/migration-v1__init.sql` |
+| ERD starter (DBML, dbdiagram.io) | `templates/erd.dbml` |
 
-## Status validasi
+## Validation status
 
-Contoh SQL di repo ini **sudah diparse dengan sqlglot 30.35.0 (29 Nov 2026, 0 error, 46 statement) tapi belum dijalankan di database live**. Sebelum dipakai produksi, jalankan di PostgreSQL 18/19 dan MySQL 8.4. Detail: `README.md`.
+The example SQL in this repo **has been parsed with sqlglot 30.35.0 (29 Nov 2026, 0 errors, 46 statements) but has not been run against a live database**. Before using it in production, run it on PostgreSQL 18/19 and MySQL 8.4. Details: `README.md`.

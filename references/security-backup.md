@@ -1,71 +1,71 @@
-# Keamanan dan Backup — Least Privilege, Prepared Statement, Backup, Enkripsi
+# Security and Backup — Least Privilege, Prepared Statements, Backup, Encryption
 
 ## 1. Least privilege
 
-- **Jangan pernah pakai `root`/`postgres` superuser untuk aplikasi.** Buat satu user per aplikasi/service dengan hanya hak yang dibutuhkan, dibatasi pada database-nya:
+- **Never use the `root`/`postgres` superuser for the application.** Create one user per application/service with only the rights it needs, scoped to its database:
   ```sql
   -- MySQL
-  CREATE USER 'app_user'@'%' IDENTIFIED BY '…'; -- utamakan '%' + TLS / private network dibanding 'localhost' saja bila sesuai
+  CREATE USER 'app_user'@'%' IDENTIFIED BY '…'; -- prefer '%' + TLS / private network over 'localhost' only where appropriate
   GRANT SELECT, INSERT, UPDATE, DELETE ON myapp.* TO 'app_user'@'%';
   -- PostgreSQL
   CREATE ROLE app_user LOGIN PASSWORD '…';
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
-  -- peran read-only terpisah untuk reporting/BI, peran migrasi (DDL) terpisah yang hanya dipakai CI
+  -- a separate read-only role for reporting/BI, a separate migration (DDL) role used only by CI
   ```
-- Peran terpisah: aplikasi (DML), migrasi (DDL, khusus CI), reporting (read-only), backup (read + hak `pg_dump`/`mysqldump`). Cabut `DROP`/`ALTER` dari user aplikasi. Audit akses privileged; pakai auth SCRAM-SHA-256 (PG) dan `mysql_secure_installation` (MySQL).
+- Separate roles: application (DML), migration (DDL, CI only), reporting (read-only), backup (read + `pg_dump`/`mysqldump` rights). Revoke `DROP`/`ALTER` from the application user. Audit privileged access; use SCRAM-SHA-256 auth (PG) and `mysql_secure_installation` (MySQL).
 
-Sumber: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://www.astconsulting.in/blog/database/mysql-database-security-7
+Source: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://www.astconsulting.in/blog/database/mysql-database-security-7
 
-## 2. SQL injection — prepared statement
+## 2. SQL injection — prepared statements
 
-- **Jangan pernah menggabungkan input user ke dalam SQL.** Pakai query berparameter / prepared statement di setiap query — DB memisahkan SQL dan data, sehingga `' OR '1'='1` diperlakukan sebagai data.
+- **Never concatenate user input into SQL.** Use parameterized queries / prepared statements in every query — the DB separates SQL and data, so `' OR '1'='1` is treated as data.
   ```python
-  # BURUK (gaya Python/psycopg2)
+  # BAD (Python/psycopg2 style)
   cursor.execute(f"SELECT * FROM users WHERE username = '{username}'")
-  # BAIK
+  # GOOD
   cursor.execute("SELECT * FROM users WHERE username = %s", (username,))
   ```
-  Sama di PHP/PDO, Node (placeholder `$1` / `?`), Java/JDBC. Tambah ORM sebagai lapisan kedua, validasi tipe input, dan andalkan least-privilege supaya injeksi yang berhasil pun tetap tidak bisa `DROP` tabel.
-- Juga: jangan taruh DB di internet publik (firewall: PG 5432 / MySQL 3306 hanya dari host aplikasi), wajib TLS (`sslmode=verify-full` untuk PG; `REQUIRE SSL` untuk user MySQL), rotasi kredensial, jangan log nilai sensitif.
+  Same in PHP/PDO, Node (placeholders `$1` / `?`), Java/JDBC. Add an ORM as a second layer, validate input types, and rely on least privilege so even a successful injection still cannot `DROP` a table.
+- Also: do not put the DB on the public internet (firewall: PG 5432 / MySQL 3306 only from application hosts), require TLS (`sslmode=verify-full` for PG; `REQUIRE SSL` for MySQL users), rotate credentials, do not log sensitive values.
 
-Sumber: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://victorhugosolis.com/posts/database-security-and-privacy-beginners-guide-protecting-sensitive-data/
+Source: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://victorhugosolis.com/posts/database-security-and-privacy-beginners-guide-protecting-sensitive-data/
 
 ## 3. Backup — mysqldump / pg_dump, PITR
 
-| Jenis | Tool | Kekuatan | Batasan |
+| Type | Tool | Strengths | Limitations |
 |---|---|---|---|
-| **Logical** | `pg_dump` / `pg_restore`, `mysqldump`, MySQL Shell `util.dumpInstance()` | Portabel lintas versi/platform; restore satu tabel; opsi SQL yang bisa dibaca manusia; snapshot konsisten (`pg_dump` jalan dalam satu transaksi repeatable-read; `mysqldump --single-transaction` untuk InnoDB) | Restore lambat di DB besar (index dibangun ulang); snapshot satu momen, **tanpa PITR** |
-| **Physical** | `pg_basebackup`, pgBackRest / Barman / WAL-G; Percona XtraBackup / `mariadb-backup` | Restore cepat (salin file kembali); dasar untuk PITR | Versi mayor/platform yang sama; satu cluster utuh, bukan satu tabel |
-| **Continuous / PITR** | Arsip WAL PG (`wal_level=replica`, `archive_mode=on`, `archive_command`); binary log MySQL | Restore ke detik persis sebelum `DELETE`/`DROP` yang salah | Arsip harus disiapkan *sebelum* insiden; uji restore |
+| **Logical** | `pg_dump` / `pg_restore`, `mysqldump`, MySQL Shell `util.dumpInstance()` | Portable across versions/platforms; restore a single table; human-readable SQL option; consistent snapshot (`pg_dump` runs in a single repeatable-read transaction; `mysqldump --single-transaction` for InnoDB) | Slow restore on large DBs (indexes rebuilt); point-in-time snapshot, **no PITR** |
+| **Physical** | `pg_basebackup`, pgBackRest / Barman / WAL-G; Percona XtraBackup / `mariadb-backup` | Fast restore (copy files back); basis for PITR | Same major version/platform; a whole cluster, not one table |
+| **Continuous / PITR** | PG WAL archiving (`wal_level=replica`, `archive_mode=on`, `archive_command`); MySQL binary log | Restore to the exact second before the mistaken `DELETE`/`DROP` | Archives must be set up *before* the incident; test restores |
 
 ```bash
-# PostgreSQL — logical (format custom, paralel)
+# PostgreSQL — logical (custom format, parallel)
 pg_dump -Fc -f myapp.dump myapp
 pg_dump -Fd -j 4 -f myapp_dump_dir myapp
 pg_restore -d myapp_restored -j 4 myapp.dump
-pg_dumpall --globals-only > globals.sql   # role, tablespace
+pg_dumpall --globals-only > globals.sql   # roles, tablespaces
 
-# PostgreSQL — PITR base + WAL (pakai pgBackRest/Barman/WAL-G di produksi, bukan cp buatan tangan)
+# PostgreSQL — PITR base + WAL (use pgBackRest/Barman/WAL-G in production, not hand-rolled cp)
 pg_basebackup -D /backups/base -Ft -z -P
 # postgresql.conf: wal_level=replica, archive_mode=on,
 #   archive_command='pgbackrest --stanza=main archive-push %p'
 # restore: base backup + recovery_target_time='2026-11-20 14:46:00'
 
-# MySQL — logical (konsisten untuk InnoDB)
+# MySQL — logical (consistent for InnoDB)
 mysqldump --single-transaction --routines --triggers mydb > backup.sql
 mysqldump --all-databases > all.sql
-# PITR: full backup + replay binary log dengan mysqlbinlog sampai waktu target
+# PITR: full backup + replay binary log with mysqlbinlog up to the target time
 ```
 
-- **RPO / RTO:** dump malam saja memberi RPO sampai 24 jam; base backup + WAL/binlog kontinu memberi RPO detik–menit. Tentukan RPO/RTO per sistem, bukan per perusahaan.
-- **Backup yang belum pernah di-restore hanyalah harapan:** jadwalkan latihan restore (restore ke instance scratch, jalankan smoke query), simpan backup terenkripsi + offsite / akun & region terpisah, berversi dan write-protected (object-lock). PG 17+ menambah backup incremental bawaan (`pg_basebackup --incremental` + `pg_combinebackup`).
+- **RPO / RTO:** a nightly dump alone gives an RPO up to 24 hours; base backup + continuous WAL/binlog gives an RPO of seconds–minutes. Set RPO/RTO per system, not per company.
+- **A backup that has never been restored is only a hope:** schedule restore drills (restore to a scratch instance, run smoke queries), store backups encrypted + offsite / in a separate account & region, versioned and write-protected (object-lock). PG 17+ adds built-in incremental backup (`pg_basebackup --incremental` + `pg_combinebackup`).
 
-Sumber: https://wired.wasql.com/articles/backup_restore · https://panelica.com/index.php/blog/database-backup-strategies-pg-dump-mysqldump-automation-disaster-recovery · https://kindatechnical.com/database/backup-strategies-disaster-recovery.html · http://dev.to/muhammadalimughal/saas-backup-disaster-recovery-rpo-rto-and-pitr-md5
+Source: https://wired.wasql.com/articles/backup_restore · https://panelica.com/index.php/blog/database-backup-strategies-pg-dump-mysqldump-automation-disaster-recovery · https://kindatechnical.com/database/backup-strategies-disaster-recovery.html · http://dev.to/muhammadalimughal/saas-backup-disaster-recovery-rpo-rto-and-pitr-md5
 
-## 4. Enkripsi at rest (dan in transit)
+## 4. Encryption at rest (and in transit)
 
-- **In transit:** TLS untuk setiap koneksi (PG `sslmode=verify-full`; MySQL `REQUIRE SSL` / `--ssl-mode=REQUIRED`).
-- **At rest:** enkripsi full-disk/volume (LUKS, cloud encrypted volume) adalah baseline dan melindungi disk/snapshot/backup yang dicuri. Tambahan: enkripsi tablespace InnoDB MySQL (`ENCRYPTION='Y'` / `innodb_encrypt_tables`, TDE di MySQL Enterprise); PostgreSQL tidak punya TDE bawaan — pakai enkripsi volume, atau enkripsi level kolom dengan `pgcrypto` (`pgp_sym_encrypt()`) untuk field sensitif tertentu; cloud managed menawarkan TDE sebagai pengaturan. Enkripsi backup juga (`mysqldump … | openssl enc -aes-256-cbc`, `pg_dump … | gpg --symmetric`).
-- Enkripsi at rest **tidak** melindungi dari user yang sudah login atau injeksi SQL yang berhasil — DB mendekripsi untuk query apa pun yang terotorisasi. Untuk itulah ada least-privilege + prepared statement.
+- **In transit:** TLS for every connection (PG `sslmode=verify-full`; MySQL `REQUIRE SSL` / `--ssl-mode=REQUIRED`).
+- **At rest:** full-disk/volume encryption (LUKS, cloud encrypted volume) is the baseline and protects stolen disks/snapshots/backups. Additionally: InnoDB tablespace encryption in MySQL (`ENCRYPTION='Y'` / `innodb_encrypt_tables`, TDE in MySQL Enterprise); PostgreSQL has no built-in TDE — use volume encryption, or column-level encryption with `pgcrypto` (`pgp_sym_encrypt()`) for specific sensitive fields; cloud managed offerings provide TDE as a setting. Also encrypt backups (`mysqldump … | openssl enc -aes-256-cbc`, `pg_dump … | gpg --symmetric`).
+- Encryption at rest does **not** protect against an already-logged-in user or a successful SQL injection — the DB decrypts for any authorized query. That is what least privilege + prepared statements are for.
 
-Sumber: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://victorhugosolis.com/posts/database-security-and-privacy-beginners-guide-protecting-sensitive-data/
+Source: https://fixthevuln.com/database-security.html · https://techkiz.com/en/tutorials/sql/security/ · https://victorhugosolis.com/posts/database-security-and-privacy-beginners-guide-protecting-sensitive-data/

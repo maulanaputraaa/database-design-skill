@@ -1,45 +1,45 @@
-# Tipe Data, Primary Key, Foreign Key, Constraint, Naming — MySQL vs PostgreSQL
+# Data Types, Primary Key, Foreign Key, Constraint, Naming — MySQL vs PostgreSQL
 
-## 1. Tipe data — MySQL vs PostgreSQL
+## 1. Data types — MySQL vs PostgreSQL
 
-| Konsep | MySQL (8.4) | PostgreSQL (17–19) |
+| Concept | MySQL (8.4) | PostgreSQL (17–19) |
 |---|---|---|
-| Auto-increment ID | `INT/BIGINT AUTO_INCREMENT` (counter per tabel, tanpa sequence) | `SERIAL/BIGSERIAL` (legacy shorthand: int + sequence + default) atau **`BIGINT GENERATED ALWAYS AS IDENTITY`** (standar SQL, diutamakan untuk kode baru) |
-| Boolean | `TINYINT(1)` (`BOOLEAN` hanya alias; `TRUE/FALSE` → 1/0, tidak menolak 2) | `BOOLEAN` native (`true/false`) |
-| Teks variabel | `VARCHAR(n)` wajib panjang; `TEXT` ≤65.535 byte, `MEDIUMTEXT`/`LONGTEXT` untuk yang lebih besar | `VARCHAR(n)` atau `TEXT` — **tidak ada penalti storage untuk `TEXT`**, pakai bebas; `VARCHAR` tanpa panjang = tak terbatas |
-| Integer | `INT` (4 B), `BIGINT` (8 B); unsigned tersedia | `integer/int` (4 B), `bigint` (8 B); tidak ada unsigned — pakai `bigint` bila >2,1 miliar |
-| Uang / desimal eksak | `DECIMAL(p,s)` | `NUMERIC(p,s)` (sama) — jangan pernah `FLOAT` untuk uang |
-| Timestamp, tanpa TZ | `DATETIME` (1000–9999, menyimpan apa yang diberikan) | `TIMESTAMP` / `TIMESTAMP WITHOUT TIME ZONE` |
-| Timestamp, dengan TZ | `TIMESTAMP` (dikonversi ke UTC via session TZ; **range berakhir 19 Jan 2038**, 32-bit) | **`TIMESTAMPTZ`** (menyimpan UTC, tampil dalam session TZ; default yang direkomendasikan) |
-| JSON | `JSON` (divalidasi, biner internal; index via generated column / functional atau multi-valued index) | `JSON` (teks, salinan persis) dan **`JSONB`** (biner, terurai, bisa di-index GIN — utamakan JSONB untuk sebagian besar aplikasi) |
-| UUID | Tanpa tipe native; `CHAR(36)` atau `BINARY(16)` (`UUID_TO_BIN()`); fungsi UUID MySQL 8 | `UUID` native (16 byte); `gen_random_uuid()` built-in (PG 13+) |
-| Array / range / enum / domain | Hanya `ENUM`/`SET`; tanpa array, range, domain | Array native (`INTEGER[]`, `TEXT[]`), range, enum, domain, custom type, `INET`/`CIDR` |
-| Biner | `BLOB`/`LONGBLOB` | `BYTEA` |
+| Auto-increment ID | `INT/BIGINT AUTO_INCREMENT` (per-table counter, no sequence) | `SERIAL/BIGSERIAL` (legacy shorthand: int + sequence + default) or **`BIGINT GENERATED ALWAYS AS IDENTITY`** (SQL standard, preferred for new code) |
+| Boolean | `TINYINT(1)` (`BOOLEAN` is only an alias; `TRUE/FALSE` → 1/0, does not reject 2) | Native `BOOLEAN` (`true/false`) |
+| Variable text | `VARCHAR(n)` requires a length; `TEXT` ≤65,535 bytes, `MEDIUMTEXT`/`LONGTEXT` for larger | `VARCHAR(n)` or `TEXT` — **no storage penalty for `TEXT`**, use freely; `VARCHAR` without a length = unlimited |
+| Integer | `INT` (4 B), `BIGINT` (8 B); unsigned available | `integer/int` (4 B), `bigint` (8 B); no unsigned — use `bigint` above 2.1 billion |
+| Money / exact decimal | `DECIMAL(p,s)` | `NUMERIC(p,s)` (same) — never use `FLOAT` for money |
+| Timestamp, without TZ | `DATETIME` (1000–9999, stores what is given) | `TIMESTAMP` / `TIMESTAMP WITHOUT TIME ZONE` |
+| Timestamp, with TZ | `TIMESTAMP` (converted to UTC via session TZ; **range ends 19 Jan 2038**, 32-bit) | **`TIMESTAMPTZ`** (stores UTC, displays in session TZ; the recommended default) |
+| JSON | `JSON` (validated, internal binary; index via generated column / functional or multi-valued index) | `JSON` (text, exact copy) and **`JSONB`** (binary, parsed, GIN-indexable — prefer JSONB for most applications) |
+| UUID | No native type; `CHAR(36)` or `BINARY(16)` (`UUID_TO_BIN()`); MySQL 8 UUID functions | Native `UUID` (16 bytes); `gen_random_uuid()` built-in (PG 13+) |
+| Array / range / enum / domain | Only `ENUM`/`SET`; no arrays, ranges, domains | Native arrays (`INTEGER[]`, `TEXT[]`), ranges, enums, domains, custom types, `INET`/`CIDR` |
+| Binary | `BLOB`/`LONGBLOB` | `BYTEA` |
 
-Sumber: https://devencyclopedia.com/blog/postgresql-for-mysql-developers (tabel terjemahan; "New code should prefer `GENERATED ALWAYS AS IDENTITY`… `TIMESTAMPTZ`… is what you almost always actually want") · https://databasesample.com/postgresql-to-mysql · https://peatutor.com/databases/postgresql.php ("use `IDENTITY` for most tables, consider UUID when you need globally unique IDs or want to hide row counts") · dokumentasi resmi tipe: https://www.postgresql.org/docs/15/datatype.html (`json` = tekstual, `jsonb` = biner terurai, `uuid` terdaftar) · manual MySQL 8.4 (lihat `resources.md`).
+Sources: https://devencyclopedia.com/blog/postgresql-for-mysql-developers (translation table; "New code should prefer `GENERATED ALWAYS AS IDENTITY`… `TIMESTAMPTZ`… is what you almost always actually want") · https://databasesample.com/postgresql-to-mysql · https://peatutor.com/databases/postgresql.php ("use `IDENTITY` for most tables, consider UUID when you need globally unique IDs or want to hide row counts") · official type documentation: https://www.postgresql.org/docs/15/datatype.html (`json` = textual, `jsonb` = parsed binary, `uuid` listed) · MySQL 8.4 manual (see `resources.md`).
 
-**Aturan praktis:**
+**Rules of thumb:**
 
-- Uang → `DECIMAL/NUMERIC(19,4)` atau integer cents (`BIGINT total_cents`) — pilih satu dan dokumentasikan.
-- Timestamp → `TIMESTAMPTZ NOT NULL DEFAULT now()` (PG) / `TIMESTAMP DEFAULT CURRENT_TIMESTAMP` (MySQL, dan pakai `DATETIME` untuk tanggal setelah 2038).
-- Teks → PG `TEXT` + `CHECK (char_length(x) <= N)` bila ada batas bisnis nyata, bukan `VARCHAR(255)` refleks; MySQL `VARCHAR(n)` sesuai batas nyata. (24,6% skema nyata memakai `VARCHAR(255)` refleks — https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/)
-- JSON → hanya untuk atribut yang benar-benar schemaless/variabel; bila sebuah field rutin di-query/filter, naikkan jadi kolom nyata atau index GIN JSONB. Jangan pernah pakai JSON sebagai pengganti junction table.
+- Money → `DECIMAL/NUMERIC(19,4)` or integer cents (`BIGINT total_cents`) — pick one and document it.
+- Timestamp → `TIMESTAMPTZ NOT NULL DEFAULT now()` (PG) / `TIMESTAMP DEFAULT CURRENT_TIMESTAMP` (MySQL, and use `DATETIME` for dates after 2038).
+- Text → PG `TEXT` + `CHECK (char_length(x) <= N)` when there is a real business limit, not a reflexive `VARCHAR(255)`; MySQL `VARCHAR(n)` matching the real limit. (24.6% of real schemas use a reflexive `VARCHAR(255)` — https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/)
+- JSON → only for attributes that are genuinely schemaless/variable; if a field is routinely queried/filtered, promote it to a real column or a GIN JSONB index. Never use JSON as a substitute for a junction table.
 
 ## 2. Primary key — auto-increment vs UUID vs ULID
 
-| PK | Ukuran | Ordering / perilaku index | Dibuat oleh | Bocor / risiko | Pakai untuk |
+| PK | Size | Ordering / index behavior | Created by | Leak / risk | Use for |
 |---|---|---|---|---|---|
-| `BIGINT IDENTITY / AUTO_INCREMENT` | 8 B | Meningkat ketat; menempel di tepi kanan B-tree, tanpa page split, lokalitas tulis terbaik | DB saja | Membocorkan volume/pertumbuhan; bisa ditebak (`/users/42`) | **Default untuk tabel internal, aplikasi single-DB** |
-| UUIDv4 (acak) | 16 B | Acak penuh; insert menyebar di B-tree → page split, page fill 50–70%, buffer-pool churn (paling buruk di clustered PK InnoDB) | Node mana pun, tanpa koordinasi | Tidak ada | Hanya bila butuh ID opaque tanpa koordinasi dan volume tulis rendah |
-| **UUIDv7** (RFC 9562, 2024) | 16 B | Time-ordered (prefix timestamp 48-bit ms) → nyaris sekuensial, lokalitas bagus | Node mana pun | Waktu pembuatan | **Direkomendasikan untuk tabel baru yang terdistribusi / public-facing** |
-| **ULID** | 16 B (26-char Crockford Base32) | Time-ordered, bisa di-sort leksikografis | Node mana pun | Waktu pembuatan | Sama seperti UUIDv7; lebih pendek/ramah URL sebagai teks, tapi disimpan sebagai teks kecuali dipadatkan ke biner |
-| Snowflake (64-bit) | 8 B | Waktu + worker + sequence, cenderung meningkat | Node mana pun (butuh alokasi worker-ID, jam yang waras) | Waktu pembuatan | Order/messaging QPS tinggi; risiko jam mundur |
+| `BIGINT IDENTITY / AUTO_INCREMENT` | 8 B | Strictly increasing; appends to the right edge of the B-tree, no page splits, best write locality | DB only | Leaks volume/growth; guessable (`/users/42`) | **Default for internal tables, single-DB applications** |
+| UUIDv4 (random) | 16 B | Fully random; inserts spread across the B-tree → page splits, 50–70% page fill, buffer-pool churn (worst in a clustered InnoDB PK) | Any node, no coordination | None | Only when an opaque ID is needed without coordination and write volume is low |
+| **UUIDv7** (RFC 9562, 2024) | 16 B | Time-ordered (48-bit ms timestamp prefix) → nearly sequential, good locality | Any node | Creation time | **Recommended for new distributed / public-facing tables** |
+| **ULID** | 16 B (26-char Crockford Base32) | Time-ordered, lexicographically sortable | Any node | Creation time | Same as UUIDv7; shorter/more URL-friendly as text, but stored as text unless packed into binary |
+| Snowflake (64-bit) | 8 B | Time + worker + sequence, mostly increasing | Any node (needs worker-ID allocation, a sane clock) | Creation time | High-QPS orders/messaging; clock-skew risk |
 
-**Decision tree — 3 pertanyaan:** (1) Apakah ID akan dilihat orang luar? Ya → buang auto-increment. (2) Single DB atau sharded/terdistribusi? Sharded → jangan pakai auto-increment polos. (3) Write-heavy + sensitif index? Ya → Snowflake / UUIDv7 / ULID.
+**Decision tree — 3 questions:** (1) Will outsiders see the ID? Yes → drop auto-increment. (2) Single DB or sharded/distributed? Sharded → do not use plain auto-increment. (3) Write-heavy + index-sensitive? Yes → Snowflake / UUIDv7 / ULID.
 
-Sumber: https://pxbo.com/en/guides/uuid-vs-snowflake/ · https://www.itefficience.com/en/article/int-uuid-ulid-database-ids ("UUIDv7… eliminates the fragmentation problem… For any new project, it is the version to favor") · https://www.yeshbe.com/blog/id-generation-strategies-for-web-apps-uuid-ulid-snowflake
+Sources: https://pxbo.com/en/guides/uuid-vs-snowflake/ · https://www.itefficience.com/en/article/int-uuid-ulid-database-ids ("UUIDv7… eliminates the fragmentation problem… For any new project, it is the version to favor") · https://www.yeshbe.com/blog/id-generation-strategies-for-web-apps-uuid-ulid-snowflake
 
-**Juga:** jangan pernah pakai natural key (email, SKU, SSN) sebagai PK — nilainya berubah; pakai surrogate PK + `UNIQUE` pada natural key. Jangan pernah pakai PII sensitif sebagai PK.
+**Also:** never use a natural key (email, SKU, SSN) as PK — its value changes; use a surrogate PK + `UNIQUE` on the natural key. Never use sensitive PII as a PK.
 
 ## 3. Foreign key
 
@@ -51,42 +51,42 @@ CREATE TABLE order_items (
   quantity INT NOT NULL CHECK (quantity > 0),
   PRIMARY KEY (order_id, product_id)
 );
--- Setara MySQL: PK BIGINT AUTO_INCREMENT, sintaks REFERENCES sama (hanya InnoDB)
+-- MySQL equivalent: BIGINT AUTO_INCREMENT PK, same REFERENCES syntax (InnoDB only)
 ```
 
-- Selalu deklarasikan FK di DB (bukan hanya di ORM); index kolom FK (PG **tidak** meng-index FK otomatis — FK tanpa index menyebabkan full scan/lock saat parent di-DELETE/UPDATE; MySQL/InnoDB meng-index-nya).
-- Tulis `ON DELETE` secara eksplisit setiap kali, bahkan saat itu default (`NO ACTION`/`RESTRICT` = default paling aman; `CASCADE` hemat — hanya untuk anak yang dimiliki penuh seperti `order_items`; `SET NULL` hanya bila disengaja). Di SQL tulisan tangan nyata, 47,5% FK tidak mendeklarasikan `ON DELETE` — itu bau saat review. Sumber: https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/
-- Tipe FK harus sama persis dengan tipe PK yang dirujuk (`bigint → bigint`, `uuid → uuid`).
+- Always declare FKs in the DB (not only in the ORM); index FK columns (PG does **not** index FKs automatically — an FK without an index causes full scans/locks when the parent is DELETEd/UPDATEd; MySQL/InnoDB indexes them).
+- Write `ON DELETE` explicitly every time, even when it is the default (`NO ACTION`/`RESTRICT` = safest default; `CASCADE` sparingly — only for fully owned children like `order_items`; `SET NULL` only when intentional). In real handwritten SQL, 47.5% of FKs do not declare `ON DELETE` — that is a smell at review time. Source: https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/
+- The FK type must match the referenced PK type exactly (`bigint → bigint`, `uuid → uuid`).
 
 ## 4. Constraint
 
-| Constraint | Tujuan | Contoh |
+| Constraint | Purpose | Example |
 |---|---|---|
-| `PRIMARY KEY` | Identifier unik + NOT NULL; otomatis membuat unique B-tree index; maksimal satu per tabel | `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` |
-| `FOREIGN KEY` | Integritas referensial | Lihat §3 |
-| `UNIQUE` | Tanpa duplikat (PG: opsi `NULLS NOT DISTINCT`; beberapa NULL diizinkan secara default) | `email TEXT NOT NULL UNIQUE` |
-| `CHECK` | Aturan per baris; PG: harus immutable, tidak bisa merujuk baris/tabel lain (pakai trigger/EXCLUDE/FK untuk aturan lintas baris) | `price NUMERIC CHECK (price > 0)`, `CHECK (price > discounted_price)` |
-| `NOT NULL` | Kolom wajib punya nilai; dokumen PG: "in most database designs the majority of columns should be marked not null" | `name TEXT NOT NULL` |
-| `DEFAULT` | Nilai saat dihilangkan | `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `is_active BOOLEAN NOT NULL DEFAULT true` |
-| `EXCLUDE` (khusus PG) | Tanpa range yang tumpang tindih (mis. booking) | `EXCLUDE USING gist (room_id WITH =, during WITH &&)` |
+| `PRIMARY KEY` | Unique identifier + NOT NULL; automatically creates a unique B-tree index; at most one per table | `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` |
+| `FOREIGN KEY` | Referential integrity | See §3 |
+| `UNIQUE` | No duplicates (PG: `NULLS NOT DISTINCT` option; multiple NULLs allowed by default) | `email TEXT NOT NULL UNIQUE` |
+| `CHECK` | Per-row rule; PG: must be immutable, cannot reference other rows/tables (use a trigger/EXCLUDE/FK for cross-row rules) | `price NUMERIC CHECK (price > 0)`, `CHECK (price > discounted_price)` |
+| `NOT NULL` | Column must have a value; the PG docs say: "in most database designs the majority of columns should be marked not null" | `name TEXT NOT NULL` |
+| `DEFAULT` | Value when omitted | `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `is_active BOOLEAN NOT NULL DEFAULT true` |
+| `EXCLUDE` (PG only) | No overlapping ranges (e.g. bookings) | `EXCLUDE USING gist (room_id WITH =, during WITH &&)` |
 
-Sumber resmi (dibuka 2026-11-29): https://www.postgresql.org/docs/current/ddl-constraints.html — CHECK (`price > 0`), NOT NULL, UNIQUE (auto B-tree index; partial unique index untuk "hanya sebagian baris"), PK (unik + NOT NULL, auto B-tree index; "Relational database theory dictates that every table must have a primary key… usually best to follow it"), FK bagian 5.5.1–5.5.5.
+Official sources (opened 2026-11-29): https://www.postgresql.org/docs/current/ddl-constraints.html — CHECK (`price > 0`), NOT NULL, UNIQUE (auto B-tree index; partial unique index for "only some rows"), PK (unique + NOT NULL, auto B-tree index; "Relational database theory dictates that every table must have a primary key… usually best to follow it"), FK sections 5.5.1–5.5.5.
 
-## 5. Naming convention (aturan skill — pilih satu, tegakkan)
+## 5. Naming convention (skill rule — pick one, enforce it)
 
-Konsensus (dengan satu perbedaan pendapat yang perlu dicatat): **lowercase `snake_case` di mana-mana** (PG melipat identifier tanpa quote ke lowercase; case nama tabel MySQL bergantung OS/`lower_case_table_names` — `snake_case` selamat di semua engine). Kata penuh, tanpa singkatan kecuali ada di daftar yang disetujui; tanpa reserved word (`user` → `app_user`, `order` → `sales_order`); ≤63 karakter (batas PG).
+Consensus (with one dissenting view worth noting): **lowercase `snake_case` everywhere** (PG folds unquoted identifiers to lowercase; MySQL table-name case depends on the OS/`lower_case_table_names` — `snake_case` is safe on every engine). Full words, no abbreviations except those on an approved list; no reserved words (`user` → `app_user`, `order` → `sales_order`); ≤63 characters (the PG limit).
 
-| Objek | Konvensi | Contoh |
+| Object | Convention | Example |
 |---|---|---|
-| Tabel | Kata benda singular, lowercase snake_case — *atau* plural, tapi pilih satu dan jangan pernah campur | `order_item` (singular, DbSchema/Dev.to) — catatan: plural `users/orders` juga umum (76–82% skema nyata snake_case; plural mayoritas di korpus 6.004 skema — keduanya boleh bila konsisten) |
-| Kolom | lowercase snake_case | `unit_price`, `created_at` |
-| Kolom PK | `id` | `id` (76,4% PK kolom tunggal di skema nyata) |
-| Kolom FK | `<tabel yang dirujuk, singular>_id` (nama peran bila satu tabel menunjuk dua kali: `author_id` / `reviewer_id`) | `customer_id → customers.id` |
-| Constraint PK | `pk_<tabel>` | `pk_sales_order` |
-| Constraint FK | `fk_<tabel>_<yang dirujuk>` | `fk_sales_order_customer` |
-| Constraint/index unik | `uq_<tabel>_<kolom>` / `idx_<tabel>_<kolom>` | `uq_users_email`, `idx_orders_customer_date` |
-| Junction table | `<tabel1>_<tabel2>` (alfabetis atau urutan domain) | `order_items`, `student_courses` |
+| Table | Singular noun, lowercase snake_case — *or* plural, but pick one and never mix | `order_item` (singular, DbSchema/Dev.to) — note: plural `users/orders` is also common (76–82% of real schemas are snake_case; plural is the majority in a corpus of 6,004 schemas — either is fine if consistent) |
+| Column | lowercase snake_case | `unit_price`, `created_at` |
+| PK column | `id` | `id` (76.4% of single-column PKs in real schemas) |
+| FK column | `<referenced table, singular>_id` (role name when one table points twice: `author_id` / `reviewer_id`) | `customer_id → customers.id` |
+| PK constraint | `pk_<table>` | `pk_sales_order` |
+| FK constraint | `fk_<table>_<referenced>` | `fk_sales_order_customer` |
+| Unique constraint/index | `uq_<table>_<column>` / `idx_<table>_<column>` | `uq_users_email`, `idx_orders_customer_date` |
+| Junction table | `<table1>_<table2>` (alphabetical or domain order) | `order_items`, `student_courses` |
 
-Sumber: https://dev.to/sqemo/database-naming-conventions-a-practical-guide-for-tables-and-columns-45pm · https://dbschema.com/blog/design/database-naming-conventions/ · https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/ (empiris: 81,7% tabel snake_case, 76,4% PK bernama `id`, FK `<tabel>_id` 58,6%)
+Sources: https://dev.to/sqemo/database-naming-conventions-a-practical-guide-for-tables-and-columns-45pm · https://dbschema.com/blog/design/database-naming-conventions/ · https://blog.mcdview.dev/en/naming-and-typing-conventions-of-real-database-schemas/ (empirical: 81.7% of tables snake_case, 76.4% of PKs named `id`, FK `<table>_id` 58.6%)
 
-**Keputusan repo ini:** tabel plural (`users`, `orders`, `order_items`, `products`, `categories`) — konsisten di semua contoh. Nama tabel `user` dan `order` (singular) tidak pernah dipakai karena reserved word.
+**This repo's decision:** plural tables (`users`, `orders`, `order_items`, `products`, `categories`) — consistent across all examples. The table names `user` and `order` (singular) are never used because they are reserved words.

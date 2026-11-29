@@ -1,63 +1,63 @@
-# Perencanaan Database — Proses, Pemilihan Engine, Tools ERD
+# Database Planning — Process, Engine Choice, ERD Tools
 
-Prinsip utama: **proses dulu, SQL belakangan.** Kumpulkan kebutuhan → entitas/atribut → relasi/kardinalitas → ERD logis → validasi → model fisik (tipe, naming, index, partisi) → DDL lewat migrasi berversi → uji dengan query nyata. Perlakukan ERD seperti kode: versikan di git.
+Core principle: **process first, SQL later.** Gather requirements → entities/attributes → relationships/cardinality → logical ERD → validation → physical model (types, naming, indexes, partitioning) → DDL via versioned migrations → test with real queries. Treat the ERD like code: version it in git.
 
-## 1. Proses 9–10 langkah
+## 1. The 9–10 step process
 
-Disintesis dari Redgate, Junaid Shaukat (contoh WorkSync/PostgreSQL), dan Viz-Read.
+Synthesized from Redgate, Junaid Shaukat (WorkSync/PostgreSQL example), and Viz-Read.
 
-1. **Kumpulkan kebutuhan bisnis** — wawancara pengguna akhir, bukan hanya manajer; petakan workflow harian; tulis: data apa yang harus disimpan, aksi apa yang dilakukan pengguna, apa yang harus diambil. Kebutuhan yang samar = redesign tanpa ujung.
-2. **Pahami roadmap** — apa yang akan berubah (tipe entitas baru, skala, reporting, multi-tenancy)? Rancang untuk 1–2 langkah berikutnya yang sudah diketahui, bukan semua hipotesis.
-3. **Identifikasi entitas & atribut** — pindai kebutuhan, cari kata benda; simpan hanya kata benda yang butuh disimpan dan punya identitas unik. Setiap entitas wajib punya PK. Tambah kolom audit sejak awal (`created_at`, `updated_at`, `created_by`/`updated_by`, `deleted_at` bila soft delete dipakai).
-4. **Petakan relasi & kardinalitas** — 1:1, 1:N, N:N (lihat `relationships.md`); tentukan arah FK dan perilaku `ON DELETE` secara eksplisit untuk setiap FK.
-5. **Gambar ERD logis** — konseptual (entitas bisnis, tanpa tipe DB) → logis (tabel/kolom/tipe, key) → fisik (tipe khusus target DB, naming, index, partisi). Pakai notasi Crow's Foot; validasi naming, keunikan, dan PK per entitas.
-6. **Validasi terhadap kebutuhan** — telusuri tiap user story/query lewat model: bisakah dijawab tanpa join yang patologis? Kalau tidak, remodel — jangan tambal di SQL.
-7. **Normalisasi (lihat `normalization.md`), lalu tulis skema** — DDL hanya setelah ERD tervalidasi.
-8. **Uji dengan query nyata** — seed data realistis, jalankan hot query aplikasi, `EXPLAIN ANALYZE` (lihat `indexing.md`), perbaiki model/index sebelum rilis.
-9. **DDL lewat migrasi (lihat `transactions.md`), versikan ERD + migrasi di git.**
+1. **Gather business requirements** — interview end users, not only managers; map daily workflows; write down: what data must be stored, what actions users take, what must be retrieved. Vague requirements mean endless redesign.
+2. **Understand the roadmap** — what will change (new entity types, scale, reporting, multi-tenancy)? Design for the next 1–2 known steps, not every hypothesis.
+3. **Identify entities & attributes** — scan the requirements, look for nouns; store only nouns that need storing and have a unique identity. Every entity must have a PK. Add audit columns from the start (`created_at`, `updated_at`, `created_by`/`updated_by`, `deleted_at` if soft delete is used).
+4. **Map relationships & cardinality** — 1:1, 1:N, N:N (see `relationships.md`); set the FK direction and `ON DELETE` behavior explicitly for every FK.
+5. **Draw the logical ERD** — conceptual (business entities, no DB types) → logical (tables/columns/types, keys) → physical (target-DB-specific types, naming, indexes, partitioning). Use Crow's Foot notation; validate naming, uniqueness, and the PK of each entity.
+6. **Validate against requirements** — trace each user story/query through the model: can it be answered without a pathological join? If not, remodel — do not patch it in SQL.
+7. **Normalize (see `normalization.md`), then write the schema** — DDL only after the ERD is validated.
+8. **Test with real queries** — seed realistic data, run the application's hot queries, `EXPLAIN ANALYZE` (see `indexing.md`), fix the model/index before release.
+9. **DDL via migrations (see `transactions.md`), version the ERD + migrations in git.**
 
-Sumber: https://www.red-gate.com/blog/steps-in-database-design/ (10 langkah) · https://www.junaidshaukat.com/blog/database-design-guide (9 langkah + contoh PostgreSQL WorkSync) · https://www.viz-read.com/from-requirements-to-erd-practical-translation-process/
+Sources: https://www.red-gate.com/blog/steps-in-database-design/ (10 steps) · https://www.junaidshaukat.com/blog/database-design-guide (9 steps + WorkSync PostgreSQL example) · https://www.viz-read.com/from-requirements-to-erd-practical-translation-process/
 
-## 2. Memilih MySQL vs PostgreSQL
+## 2. Choosing MySQL vs PostgreSQL
 
-| Kalau kamu butuh… | Pilih |
+| If you need… | Choose |
 |---|---|
-| Greenfield SaaS, query kompleks/analitik, integritas ketat, JSONB, GIS, vector search, row-level security, migrasi transaksional | **PostgreSQL** (default yang lebih aman) |
-| WordPress / LAMP / PHP legacy, hosting/tim MySQL yang sudah ada, read PK sederhana bervolume tinggi, sharding Vitess/PlanetScale | **MySQL** |
-| Keduanya bisa (sebagian besar aplikasi CRUD) | Pilih yang bisa dioperasikan timmu; pindah engine belakangan lebih mahal daripada selisih fiturnya |
+| Greenfield SaaS, complex/analytical queries, strict integrity, JSONB, GIS, vector search, row-level security, transactional migrations | **PostgreSQL** (the safer default) |
+| WordPress / LAMP / PHP legacy, existing MySQL hosting/team, high-volume simple PK reads, Vitess/PlanetScale sharding | **MySQL** |
+| Either works (most CRUD applications) | Pick the one your team can operate; switching engines later costs more than the feature difference |
 
-Kutipan bukti: "choose PostgreSQL for a new application unless you have a specific reason not to… Choose MySQL when your team, hosting, or tooling is already built around it, when you want Vitess-style sharding, or when you run software that expects it, such as WordPress" — https://www.dbpro.app/blog/postgresql-vs-mysql. Kesimpulan sama di https://estuary.dev/blog/postgresql-vs-mysql-differences-use-cases/ dan https://olake.io/compare/postgres-vs-mysql/. Perbandingan lengkap: `comparison.md`.
+Supporting quote: "choose PostgreSQL for a new application unless you have a specific reason not to… Choose MySQL when your team, hosting, or tooling is already built around it, when you want Vitess-style sharding, or when you run software that expects it, such as WordPress" — https://www.dbpro.app/blog/postgresql-vs-mysql. Same conclusion at https://estuary.dev/blog/postgresql-vs-mysql-differences-use-cases/ and https://olake.io/compare/postgres-vs-mysql/. Full comparison: `comparison.md`.
 
-**Versi yang dipakai (Nov 2026):** PostgreSQL 15–19 didukung, 19 terbaru (rilis 19 Nov 2026), 14 EOL 12 Nov 2026; MySQL 8.4 LTS (Premier sampai Apr 2029) dan 9.7 LTS (Apr 2026, Premier sampai Apr 2034); 8.0 EOL Apr 2026 — rencanakan upgrade bila masih di 8.0. Sumber: https://pg.edu.rich/en/docs/reference/postgresql-vs-mysql · https://olake.io/compare/postgres-vs-mysql/
+**Versions in use (Nov 2026):** PostgreSQL 15–19 supported, 19 is the latest (released 19 Nov 2026), 14 EOL 12 Nov 2026; MySQL 8.4 LTS (Premier until Apr 2029) and 9.7 LTS (Apr 2026, Premier until Apr 2034); 8.0 EOL Apr 2026 — plan an upgrade if still on 8.0. Sources: https://pg.edu.rich/en/docs/reference/postgresql-vs-mysql · https://olake.io/compare/postgres-vs-mysql/
 
-## 3. Tools ERD
+## 3. ERD tools
 
-| Tool | Cara skema masuk | Paling cocok untuk | Biaya / lisensi |
+| Tool | How the schema gets in | Best for | Cost / license |
 |---|---|---|---|
-| **draw.io (diagrams.net)** | Digambar tangan, atau paste `CREATE TABLE` | Sketsa whiteboard gratis, tanpa sign-up, tanpa ikatan DB | Gratis |
-| **dbdiagram.io** | Kode DBML yang diketik, atau import SQL | Text-to-diagram cepat, bisa dibagikan, export SQL; tier gratis 10 diagram | Tier gratis; Pro mulai ~$8–9/bulan |
-| **MySQL Workbench** | Reverse-engineer DB MySQL live; forward-engineer EER → DDL | Modelling khusus MySQL | Community Edition gratis (GPL); Workbench 26 menggantikan 8.0 |
-| **pgAdmin** | ERD Tool pada DB/skema/tabel PostgreSQL; Generate SQL → Query Tool | Khusus PostgreSQL; gratis/open source | Gratis (lisensi PostgreSQL) |
-| **DBeaver** | Membaca semua DB JDBC; diagram ER per skema/tabel | Multi-DB client + ERD dalam satu tool | Community gratis (Apache 2.0); diagram read-only di Community, bisa diedit di Enterprise/Ultimate |
-| **pgModeler** (spesialis PG) | Dirancang di tool; reverse-engineer/diff di Plus | Modelling PostgreSQL mendalam | Source gratis (GPLv3); binary jadi berbayar (Plus) |
-| DbSchema / DrawSQL / ChartDB | Koneksi live / SQL dump / output query | Diagram harus tetap sinkron dengan DB live | Tier gratis terbatas |
+| **draw.io (diagrams.net)** | Hand-drawn, or paste `CREATE TABLE` | Free whiteboard sketching, no sign-up, no DB lock-in | Free |
+| **dbdiagram.io** | Typed DBML code, or SQL import | Fast text-to-diagram, shareable, SQL export; free tier allows 10 diagrams | Free tier; Pro from ~$8–9/month |
+| **MySQL Workbench** | Reverse-engineer a live MySQL DB; forward-engineer EER → DDL | MySQL-specific modelling | Community Edition free (GPL); Workbench 26 replaces 8.0 |
+| **pgAdmin** | ERD Tool on a PostgreSQL DB/schema/table; Generate SQL → Query Tool | PostgreSQL-specific; free/open source | Free (PostgreSQL license) |
+| **DBeaver** | Reads all JDBC DBs; ER diagram per schema/table | Multi-DB client + ERD in one tool | Community free (Apache 2.0); diagrams are read-only in Community, editable in Enterprise/Ultimate |
+| **pgModeler** (PG specialist) | Designed in the tool; reverse-engineer/diff in Plus | Deep PostgreSQL modelling | Source free (GPLv3); prebuilt binaries paid (Plus) |
+| DbSchema / DrawSQL / ChartDB | Live connection / SQL dump / query output | Diagrams that must stay in sync with the live DB | Limited free tier |
 
-Sumber: https://dbschema.com/blog/design/best-er-diagram-tools-2026/ ("sketsa untuk diskusi whiteboard: dbdiagram.io atau draw.io; satu engine saja: MySQL Workbench untuk MySQL, pgModeler untuk PostgreSQL") · https://DbSchema.com/blog/dbschema-features/database-diagrams-tool/ (dicek vendor 12 Nov 2026) · https://www.skemato.com/blog/best-database-design-tools-comparison-2025
+Sources: https://dbschema.com/blog/design/best-er-diagram-tools-2026/ ("whiteboard sketching for discussion: dbdiagram.io or draw.io; one engine only: MySQL Workbench for MySQL, pgModeler for PostgreSQL") · https://DbSchema.com/blog/dbschema-features/database-diagrams-tool/ (vendor-checked 12 Nov 2026) · https://www.skemato.com/blog/best-database-design-tools-comparison-2025
 
-Starter DBML siap pakai ada di `templates/erd.dbml`.
+A ready-to-use DBML starter is in `templates/erd.dbml`.
 
-## 4. Checklist validasi ERD
+## 4. ERD validation checklist
 
-Jalankan checklist ini sebelum menulis DDL apa pun:
+Run this checklist before writing any DDL:
 
-- [ ] Semua entitas dari kebutuhan terdaftar; tidak ada entitas tanpa identitas unik.
-- [ ] Setiap entitas punya PK (satu, jelas, stabil).
-- [ ] Setiap relasi punya FK dengan `ON DELETE` eksplisit (lihat `datatypes-mysql-vs-pg.md` §3).
-- [ ] Naming konsisten dengan konvensi yang dipilih (lihat `datatypes-mysql-vs-pg.md` §5).
-- [ ] Tidak ada reserved word sebagai nama tabel/kolom (`user`, `order`).
-- [ ] Kolom audit ada (`created_at`, `updated_at`; `deleted_at` bila soft delete).
-- [ ] Normalisasi minimal 3NF — atau ada catatan alasan denormalisasi (lihat `normalization.md`).
-- [ ] Setiap user story/query bisa dijawab tanpa join patologis — telusuri satu per satu.
-- [ ] N:N sudah jadi junction table sebagai entitas (bukan `@ManyToMany` tersembunyi ORM).
-- [ ] Tidak ada relasi polimorfik (`*_type` + `*_id` tanpa FK).
-- [ ] File `.dbml` (dbdiagram.io) atau `.drawio` tersimpan di git di samping migrasi.
+- [ ] All entities from the requirements are listed; no entity lacks a unique identity.
+- [ ] Every entity has a PK (one, clear, stable).
+- [ ] Every relationship has an FK with an explicit `ON DELETE` (see `datatypes-mysql-vs-pg.md` §3).
+- [ ] Naming follows the chosen convention (see `datatypes-mysql-vs-pg.md` §5).
+- [ ] No reserved word is used as a table/column name (`user`, `order`).
+- [ ] Audit columns exist (`created_at`, `updated_at`; `deleted_at` for soft delete).
+- [ ] Normalization is at least 3NF — or the reason for denormalization is documented (see `normalization.md`).
+- [ ] Every user story/query can be answered without a pathological join — trace them one by one.
+- [ ] N:N is a junction table as an entity (not a hidden ORM `@ManyToMany`).
+- [ ] No polymorphic relationships (`*_type` + `*_id` without an FK).
+- [ ] The `.dbml` (dbdiagram.io) or `.drawio` file is stored in git alongside the migrations.

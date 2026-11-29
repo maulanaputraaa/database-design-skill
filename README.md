@@ -1,81 +1,81 @@
 # database-design
 
-Skill untuk merancang database **MySQL dan PostgreSQL dari nol**: perencanaan, ERD, normalisasi 3NF, tipe data, primary key, indexing, relasi, anti-pattern performa, transaksi dan migrasi, keamanan dan backup. Untuk AI agent dan developer junior full-stack.
+A skill for designing **MySQL and PostgreSQL databases from scratch**: planning, ERDs, 3NF normalization, data types, primary keys, indexing, relationships, performance anti-patterns, transactions and migrations, security and backup. For AI agents and junior full-stack developers.
 
-Berdasarkan riset web 29 Nov 2026 (laporan riset: proses perencanaan, normalisasi, tipe data, indexing, relasi, performa, transaksi, keamanan, perbandingan MySQL vs PostgreSQL, dan sumber belajar).
+Based on web research from 29 Nov 2026 (research report: planning process, normalization, data types, indexing, relationships, performance, transactions, security, MySQL vs PostgreSQL comparison, and learning resources).
 
-## Cara memakai
+## How to use
 
-### Sebagai skill AI agent
+### As an AI agent skill
 
-Salin folder ini ke direktori skill agent kamu, misalnya:
+Copy this folder into your agent's skill directory, for example:
 
 ```bash
-# Claude Code / agent sejenis
+# Claude Code / similar agent
 cp -r database-design-skill ~/.claude/skills/database-design
 
-# atau workspace custom skill
+# or custom skill workspace
 cp -r database-design-skill ~/workspace/custom-skills/database-design
 ```
 
-Agent membaca `SKILL.md` dulu (peta + aturan default), lalu membuka file di `references/` sesuai topik yang dikerjakan. Contoh SQL siap pakai ada di `examples/`, template awal ada di `templates/`.
+The agent reads `SKILL.md` first (map + default rules), then opens files in `references/` for the topic being worked on. Ready-to-use SQL examples are in `examples/`; starter templates are in `templates/`.
 
-### Sebagai referensi manusia
+### As a human reference
 
-Baca `SKILL.md` untuk alur kerja 9 langkah, lalu buka file `references/` sesuai kebutuhan. Semua penjelasan memakai Bahasa Indonesia; istilah teknis SQL tetap Bahasa Inggris.
+Read `SKILL.md` for the 9-step workflow, then open files in `references/` as needed. All explanations are in English; SQL technical terms stay in English.
 
-## Struktur isi
+## Contents
 
 ```
 database-design-skill/
-  README.md                     # file ini
-  SKILL.md                      # peta skill + aturan default
+  README.md                     # this file
+  SKILL.md                      # skill map + default rules
   LICENSE                       # MIT
   references/
-    planning-checklist.md       # proses 9-10 langkah, pilih MySQL vs PG, tools ERD
-    normalization.md            # 1NF/2NF/3NF/BCNF + kapan denormalisasi
-    datatypes-mysql-vs-pg.md    # tipe data, PK, FK, constraint, naming
-    indexing.md                 # jenis index, composite/covering/partial, EXPLAIN
+    planning-checklist.md       # 9-10 step process, choosing MySQL vs PG, ERD tools
+    normalization.md            # 1NF/2NF/3NF/BCNF + when to denormalize
+    datatypes-mysql-vs-pg.md    # data types, PK, FK, constraint, naming
+    indexing.md                 # index types, composite/covering/partial, EXPLAIN
     relationships.md            # 1:1, 1:N, N:N, polymorphic, soft delete
-    anti-patterns.md            # anti-pattern query, pooling, partisi, replika, cache
-    transactions.md             # ACID, isolation level, deadlock, migrasi
-    security-backup.md          # least privilege, prepared statement, backup, enkripsi
-    comparison.md               # tabel perbandingan MySQL vs PostgreSQL
-    resources.md                # dokumentasi resmi, tutorial, YouTube
+    anti-patterns.md            # query anti-patterns, pooling, partitioning, replicas, cache
+    transactions.md             # ACID, isolation level, deadlock, migrations
+    security-backup.md          # least privilege, prepared statements, backup, encryption
+    comparison.md               # MySQL vs PostgreSQL comparison table
+    resources.md                # official documentation, tutorials, YouTube
   examples/
-    ecommerce-postgresql.sql    # skema toko online (PostgreSQL)
-    ecommerce-mysql.sql         # skema toko online (MySQL 8.4)
-    saas-multitenant-postgresql.sql  # skema SaaS multi-tenant + RLS
+    ecommerce-postgresql.sql    # online store schema (PostgreSQL)
+    ecommerce-mysql.sql         # online store schema (MySQL 8.4)
+    saas-multitenant-postgresql.sql  # SaaS multi-tenant schema + RLS
   templates/
-    migration-v1__init.sql      # template migrasi Flyway-style V1
-    erd.dbml                    # starter DBML untuk dbdiagram.io
+    migration-v1__init.sql      # Flyway-style V1 migration template
+    erd.dbml                    # DBML starter for dbdiagram.io
 ```
 
-## Keputusan default (ringkas)
+## Default decisions (summary)
 
-| Keputusan | Default |
+| Decision | Default |
 |---|---|
-| Database greenfield | **PostgreSQL** (17–19) — kecuali stack/hosting/tim sudah MySQL |
-| Target normalisasi | **3NF** untuk OLTP |
-| Primary key internal | `BIGINT GENERATED ALWAYS AS IDENTITY` (PG) / `BIGINT AUTO_INCREMENT` (MySQL) |
-| Primary key publik / terdistribusi | **UUIDv7** / ULID |
-| Timestamp | `TIMESTAMPTZ` (PG) / `TIMESTAMP` + disiplin UTC (MySQL) |
-| Uang | `NUMERIC(19,4)` / `DECIMAL(19,4)` atau integer cents — pilih satu, dokumentasikan |
-| Teks | PG `TEXT`, MySQL `VARCHAR(n)` sesuai batas nyata |
-| JSON | PG `JSONB`, MySQL `JSON` — hanya untuk atribut yang benar-benar schemaless |
-| Urutan optimasi performa | Perbaiki query → index → `EXPLAIN (ANALYZE, BUFFERS)` → cache → read replica → partisi → sharding terakhir |
-| Integritas | FK + CHECK/UNIQUE/NOT NULL di database, bukan hanya di aplikasi |
-| Keamanan | Prepared statement di semua query, user aplikasi least-privilege, backup yang pernah diuji restore-nya |
+| Greenfield database | **PostgreSQL** (17–19) — unless the stack/hosting/team is already MySQL |
+| Normalization target | **3NF** for OLTP |
+| Internal primary key | `BIGINT GENERATED ALWAYS AS IDENTITY` (PG) / `BIGINT AUTO_INCREMENT` (MySQL) |
+| Public / distributed primary key | **UUIDv7** / ULID |
+| Timestamp | `TIMESTAMPTZ` (PG) / `TIMESTAMP` + UTC discipline (MySQL) |
+| Money | `NUMERIC(19,4)` / `DECIMAL(19,4)` or integer cents — pick one, document it |
+| Text | PG `TEXT`, MySQL `VARCHAR(n)` matching the real limit |
+| JSON | PG `JSONB`, MySQL `JSON` — only for attributes that are genuinely schemaless |
+| Performance optimization order | Fix the query → index → `EXPLAIN (ANALYZE, BUFFERS)` → cache → read replica → partition → sharding last |
+| Integrity | FK + CHECK/UNIQUE/NOT NULL in the database, not only in the application |
+| Security | Prepared statements in every query, least-privilege application user, backups whose restore has been tested |
 
-Detail dan alasan tiap keputusan ada di `SKILL.md` dan `references/`.
+The details and reasoning behind each decision are in `SKILL.md` and `references/`.
 
-## Status validasi — baca ini dulu
+## Validation status — read this first
 
-- **Contoh SQL di `examples/` dan `templates/` sudah diparse dengan sqlglot 30.35.0 (29 Nov 2026, 0 error, 46 statement) tapi belum dijalankan di database live.** Sebelum dipakai produksi, jalankan di **PostgreSQL 18/19 dan MySQL 8.4**. Ini sesuai catatan laporan riset: tidak ada klaim di repo ini yang dieksekusi terhadap MySQL/PostgreSQL sungguhan. (Catatan: statement RLS `ENABLE ROW LEVEL SECURITY` / `CREATE POLICY` diparse sqlglot sebagai perintah generik — sintaksnya standar PostgreSQL, tapi tidak tervalidasi struktur dalamnya oleh parser.)
-- Konsep dan fakta dokumentasi resmi punya keyakinan tinggi (dokumen resmi dibuka saat riset 29 Nov 2026). Klaim tutorial/blog bersifat indeks — tidak diuji ulang di database live.
-- Beberapa URL di `references/resources.md` ditandai **"verifikasi sebelum publikasi"** karena tidak diambil ulang saat riset (PostGIS, Flyway, Prisma, Laravel, Use The Index Luke). Ketersediaan dan durasi video YouTube juga tidak diverifikasi lewat pemutaran langsung.
-- PostgreSQL 19 (rilis 19 Nov 2026) dan MySQL 9.7 LTS (Apr 2026) masih sangat baru — periksa ulang detail fitur ke manual resmi saat memakai repo ini.
+- **The example SQL in `examples/` and `templates/` has been parsed with sqlglot 30.35.0 (29 Nov 2026, 0 errors, 46 statements) but has not been run against a live database.** Before using it in production, run it on **PostgreSQL 18/19 and MySQL 8.4**. This matches the note in the research report: no claim in this repo was executed against a real MySQL/PostgreSQL database. (Note: the RLS statements `ENABLE ROW LEVEL SECURITY` / `CREATE POLICY` were parsed by sqlglot as generic commands — their syntax is standard PostgreSQL, but their inner structure was not validated by the parser.)
+- Concepts and facts from official documentation are high-confidence (the official docs were opened during research on 29 Nov 2026). Tutorial/blog claims are indexed — not re-tested against a live database.
+- Some URLs in `references/resources.md` are marked **"verify before publication"** because they were not re-fetched during research (PostGIS, Flyway, Prisma, Laravel, Use The Index Luke). YouTube video availability and duration were also not verified by direct playback.
+- PostgreSQL 19 (released 19 Nov 2026) and MySQL 9.7 LTS (Apr 2026) are still very new — re-check feature details against the official manual when using this repo.
 
-## Sumber
+## Sources
 
-Dokumentasi resmi PostgreSQL dan MySQL, ditambah tutorial dan video yang terdaftar di `references/resources.md`. Laporan riset lengkap (29 Nov 2026) adalah sumber kebenaran isi repo ini.
+Official PostgreSQL and MySQL documentation, plus the tutorials and videos listed in `references/resources.md`. The full research report (29 Nov 2026) is the source of truth for this repo's contents.

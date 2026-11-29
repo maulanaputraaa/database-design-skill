@@ -1,12 +1,12 @@
-# Relasi — 1:1, 1:N, N:N, Polimorfik, Soft Delete vs Hard Delete
+# Relationships — 1:1, 1:N, N:N, Polymorphic, Soft Delete vs Hard Delete
 
-## 1. Tiga kardinalitas
+## 1. The three cardinalities
 
-| Relasi | Implementasi | Contoh |
+| Relationship | Implementation | Example |
 |---|---|---|
-| **One-to-one (1:1)** | FK + `UNIQUE` pada FK (atau shared PK). Pakai hemat: pecah tabel untuk kolom besar yang jarang dipakai, atau untuk extension table sejati (shared parent + extension 1:1, mis. `vehicles` → `cars`/`trucks`). | `users(id)` ↔ `user_profiles(user_id UNIQUE REFERENCES users(id))` |
-| **One-to-many (1:N)** | FK di sisi "many" | `customers(id)` ← `orders(customer_id)`; `authors` ← `posts(author_id)` |
-| **Many-to-many (N:N)** | **Junction (join) table dengan composite PK `(a_id, b_id)` + dua FK + index pada FK kedua** — dan rancang sebagai entitas nyata sejak hari pertama, karena bisnis pasti segera minta `enrolled_at`, `grade`, `status`, `added_by` pada relasi itu sendiri | `students` ↔ `student_courses(student_id, course_id, enrolled_at, grade)` ↔ `courses`; `products` ↔ `product_categories` ↔ `categories`; `users` ↔ `user_roles` ↔ `roles` |
+| **One-to-one (1:1)** | FK + `UNIQUE` on the FK (or shared PK). Use sparingly: split a table for large, rarely used columns, or for a true extension table (shared parent + 1:1 extension, e.g. `vehicles` → `cars`/`trucks`). | `users(id)` ↔ `user_profiles(user_id UNIQUE REFERENCES users(id))` |
+| **One-to-many (1:N)** | FK on the "many" side | `customers(id)` ← `orders(customer_id)`; `authors` ← `posts(author_id)` |
+| **Many-to-many (N:N)** | **Junction (join) table with composite PK `(a_id, b_id)` + two FKs + index on the second FK** — and design it as a real entity from day one, because the business will soon ask for `enrolled_at`, `grade`, `status`, `added_by` on the relationship itself | `students` ↔ `student_courses(student_id, course_id, enrolled_at, grade)` ↔ `courses`; `products` ↔ `product_categories` ↔ `categories`; `users` ↔ `user_roles` ↔ `roles` |
 
 ```sql
 CREATE TABLE student_courses (
@@ -19,43 +19,43 @@ CREATE TABLE student_courses (
 CREATE INDEX idx_student_courses_course ON student_courses (course_id);
 ```
 
-Jangan biarkan ORM menyembunyikan junction table sebagai `@ManyToMany` polos — kamu kehilangan kolom tambahan dan bisa kena write amplification (delete-all + re-insert-all saat satu penghapusan). Sumber: https://mike.tungdadev.com/blog/many-to-many (contoh JPA/Hibernate) dan https://www.aiwisdom.dev/learn/databases/schema-design (junction table dengan metadata)
+Do not let the ORM hide the junction table as a plain `@ManyToMany` — you lose the extra columns and can hit write amplification (delete-all + re-insert-all on a single deletion). Source: https://mike.tungdadev.com/blog/many-to-many (JPA/Hibernate example) and https://www.aiwisdom.dev/learn/databases/schema-design (junction table with metadata)
 
-## 2. Relasi polimorfik — hindari
+## 2. Polymorphic relationships — avoid
 
 ```sql
 -- ANTI-PATTERN: commentable_type + commentable_id
 CREATE TABLE comments (id UUID PRIMARY KEY, body TEXT,
   commentable_type VARCHAR(50), -- 'Post' / 'Photo' / 'Video'
-  commentable_id UUID);         -- TIDAK ADA foreign key yang mungkin
+  commentable_id UUID);         -- NO foreign key is possible
 ```
 
-Kenapa merugikan (Bill Karwin, *SQL Antipatterns*, dikutip di sumber): tanpa FK → tanpa integritas referensial, tanpa `ON DELETE CASCADE` (orphan), join harus memilih tabel saat runtime (`UNION ALL` per tipe), tanpa type safety, otorisasi harus diturunkan ulang per tipe, dan `commentable_type` melenceng (`Invoice` vs `invoice` vs `Invoices`).
+Why it hurts (Bill Karwin, *SQL Antipatterns*, as quoted in the source): no FK → no referential integrity, no `ON DELETE CASCADE` (orphans), joins must pick the table at runtime (`UNION ALL` per type), no type safety, authorization must be re-derived per type, and `commentable_type` drifts (`Invoice` vs `invoice` vs `Invoices`).
 
-**Alternatif yang lebih baik:**
+**Better alternatives:**
 
-1. Tabel terpisah per parent: `post_comments(post_id FK)`, `photo_comments(photo_id FK)` — paling bersih.
-2. **Exclusive arc:** satu nullable FK per kemungkinan parent + `CHECK` bahwa tepat satu terisi:
+1. Separate tables per parent: `post_comments(post_id FK)`, `photo_comments(photo_id FK)` — the cleanest.
+2. **Exclusive arc:** one nullable FK per possible parent + `CHECK` that exactly one is filled:
    ```sql
    CREATE TABLE comments (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body TEXT,
      post_id BIGINT REFERENCES posts(id), photo_id BIGINT REFERENCES photos(id),
      CONSTRAINT chk_comment_target CHECK (
        (post_id IS NOT NULL)::int + (photo_id IS NOT NULL)::int = 1));
    ```
-3. Junction table per parent yang berbagi satu baris parent `comments` (bila comment butuh identitas bersama).
+3. A junction table per parent sharing a single parent `comments` row (when a comment needs a shared identity).
 
-Sumber: https://www.ack.ventures/blog/database-design-patterns-modern-apps · https://www.aiwisdom.dev/learn/databases/schema-design · https://tutorialscenter.com/postgresql/inheritance-and-table-design-patterns · https://www.mertozen.com/en/blog/polymorphic-association-yorum-ve-ek-dosyalari-birden-fazla-tabloya-baglamak · juga https://www.junaidshaukat.com/blog/database-design-guide (perbaikan yang sama di contoh WorkSync)
+Source: https://www.ack.ventures/blog/database-design-patterns-modern-apps · https://www.aiwisdom.dev/learn/databases/schema-design · https://tutorialscenter.com/postgresql/inheritance-and-table-design-patterns · https://www.mertozen.com/en/blog/polymorphic-association-yorum-ve-ek-dosyalari-birden-fazla-tabloya-baglamak · also https://www.junaidshaukat.com/blog/database-design-guide (the same fix in the WorkSync example)
 
-Catatan: sintaks `(post_id IS NOT NULL)::int` adalah PostgreSQL. Di MySQL, tulis `CHECK ((post_id IS NOT NULL) + (photo_id IS NOT NULL) = 1)` — MySQL memperlakukan boolean sebagai 1/0 dalam ekspresi aritmetika.
+Note: the syntax `(post_id IS NOT NULL)::int` is PostgreSQL. In MySQL, write `CHECK ((post_id IS NOT NULL) + (photo_id IS NOT NULL) = 1)` — MySQL treats booleans as 1/0 in arithmetic expressions.
 
 ## 3. Soft delete vs hard delete
 
 | | Soft delete (`deleted_at TIMESTAMPTZ` / `is_deleted`) | Hard delete (`DELETE`) |
 |---|---|---|
-| Kelebihan | Bisa dipulihkan; jejak audit; tidak merusak FK; "seperti apa tampilannya sebelum ini?" | Membebaskan storage; wajib untuk permintaan penghapusan GDPR; query tetap sederhana |
-| Kekurangan | Setiap query harus memfilter `WHERE deleted_at IS NULL` (mudah lupa di join); tabel tumbuh selamanya; aturan unik harus mengabaikan baris terhapus | Tidak bisa dibatalkan; bisa orphan / merusak FK kecuali `CASCADE`/penanganan dirancang |
-| Aturan | Pakai bila restore/audit penting; **pakai partial unique index** supaya baris terhapus tidak memblokir pemakaian ulang email-nya: `CREATE UNIQUE INDEX … ON users (email) WHERE deleted_at IS NULL` | Pakai bila data adalah liabilitas (privasi), storage penting, atau benar-benar tidak ada gunanya di masa depan; pertimbangkan arsipkan baris terhapus ke tabel arsip dulu |
+| Advantages | Can be restored; audit trail; does not break FKs; "what did this look like before?" | Frees storage; required for GDPR deletion requests; queries stay simple |
+| Disadvantages | Every query must filter `WHERE deleted_at IS NULL` (easy to forget in joins); tables grow forever; uniqueness rules must ignore deleted rows | Cannot be undone; can orphan / break FKs unless `CASCADE`/handling is designed |
+| Rule | Use when restore/audit matters; **use a partial unique index** so deleted rows do not block reuse of their email: `CREATE UNIQUE INDEX … ON users (email) WHERE deleted_at IS NULL` | Use when data is a liability (privacy), storage matters, or it is truly useless in the future; consider archiving deleted rows to an archive table first |
 
-Sumber: https://www.ack.ventures/blog/database-design-patterns-modern-apps · https://www.aiwisdom.dev/learn/databases/schema-design · https://tutorialscenter.com/postgresql/inheritance-and-table-design-patterns
+Source: https://www.ack.ventures/blog/database-design-patterns-modern-apps · https://www.aiwisdom.dev/learn/databases/schema-design · https://tutorialscenter.com/postgresql/inheritance-and-table-design-patterns
 
-**Catatan MySQL:** MySQL tidak punya partial index. Workaround untuk unique email yang mengabaikan baris terhapus adalah generated column — lihat `examples/ecommerce-mysql.sql`.
+**MySQL note:** MySQL has no partial index. The workaround for a unique email that ignores deleted rows is a generated column — see `examples/ecommerce-mysql.sql`.
